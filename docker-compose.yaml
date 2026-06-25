@@ -1,0 +1,84 @@
+services:
+  postgres:
+    image: postgres:15
+    environment:
+      - POSTGRES_USER=airflow
+      - POSTGRES_PASSWORD=airflow
+      - POSTGRES_DB=airflow
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    restart: always
+
+  # Database ကို အစမှာ တစ်ကြိမ်ပဲ ပတ်ပေးမည့် Service
+  airflow-init:
+    image: apache/airflow:2.7.2-python3.10
+    depends_on:
+      - postgres
+    environment:
+      - AIRFLOW__DATABASE__SQL_ALCHEMY_CONN=postgresql+psycopg2://airflow:airflow@postgres:5432/airflow
+    command: >
+      bash -c "airflow db upgrade &&
+      airflow users create --username admin --firstname Admin --lastname Admin --role Admin --email admin@example.com --password admin || true"
+
+  # 1. Webserver သီးသန့် Container (Port 8085)
+  airflow-webserver:
+    image: apache/airflow:2.7.2-python3.10
+    depends_on:
+      - postgres
+      - airflow-init
+    ports:
+      - "8085:8080"
+    volumes:
+      - ./dags:/opt/airflow/dags
+    environment:
+      - AIRFLOW__CORE__EXECUTOR=LocalExecutor
+      - AIRFLOW__DATABASE__SQL_ALCHEMY_CONN=postgresql+psycopg2://airflow:airflow@postgres:5432/airflow
+      - AIRFLOW__CORE__LOAD_EXAMPLES=False
+      - AIRFLOW__SCHEDULER__SCHEDULER_HEARTBEAT_SEC=5
+      - AIRFLOW__SCHEDULER__DAG_DIR_LIST_INTERVAL=30
+      # Secret Key (403 Forbidden အမှားကို ဖြေရှင်းရန် တပ်ဆင်ထားသည်)
+      - AIRFLOW__WEBSERVER__SECRET_KEY=my_secure_airflow_secret_key_2026
+      # SMTP Settings
+      - AIRFLOW__SMTP__SMTP_HOST=smtp.gmail.com
+      - AIRFLOW__SMTP__SMTP_PORT=587
+      - AIRFLOW__SMTP__SMTP_USER=soes80725@gmail.com
+      - AIRFLOW__SMTP__SMTP_PASSWORD=eacuicufhfysfxrl
+      - AIRFLOW__SMTP__SMTP_MAIL_FROM=soes80725@gmail.com
+      - AIRFLOW__SMTP__SMTP_STARTTLS=True
+      - AIRFLOW__SMTP__SMTP_SSL=False
+      - _PIP_ADDITIONAL_REQUIREMENTS=openpyxl
+    command: webserver
+    restart: always
+
+  # 2. Scheduler သီးသန့် Container (နောက်ကွယ်မှာ အမြဲတမ်း သီးသန့် အလုပ်လုပ်နေမည်)
+  airflow-scheduler:
+    image: apache/airflow:2.7.2-python3.10
+    depends_on:
+      - postgres
+      - airflow-init
+    volumes:
+      - ./dags:/opt/airflow/dags
+    environment:
+      - AIRFLOW__CORE__EXECUTOR=LocalExecutor
+      - AIRFLOW__DATABASE__SQL_ALCHEMY_CONN=postgresql+psycopg2://airflow:airflow@postgres:5432/airflow
+      - AIRFLOW__CORE__LOAD_EXAMPLES=False
+      - AIRFLOW__SCHEDULER__SCHEDULER_HEARTBEAT_SEC=5
+      - AIRFLOW__SCHEDULER__DAG_DIR_LIST_INTERVAL=30
+      # Secret Key (Webserver နှင့် Scheduler စကားပြောနိုင်ရန် ဒုတိယအကြိမ် တူညီစွာ ထည့်ထားသည်)
+      - AIRFLOW__WEBSERVER__SECRET_KEY=my_secure_airflow_secret_key_2026
+      # SMTP Settings
+      - AIRFLOW__SMTP__SMTP_HOST=smtp.gmail.com
+      - AIRFLOW__SMTP__SMTP_PORT=587
+      - AIRFLOW__SMTP__SMTP_USER=soes80725@gmail.com
+      - AIRFLOW__SMTP__SMTP_PASSWORD=eacuicufhfysfxrl
+      - AIRFLOW__SMTP__SMTP_MAIL_FROM=soes80725@gmail.com
+      - AIRFLOW__SMTP__SMTP_STARTTLS=True
+      - AIRFLOW__SMTP__SMTP_SSL=False
+      - _PIP_ADDITIONAL_REQUIREMENTS=openpyxl
+    command: scheduler
+    restart: always
+
+volumes:
+  postgres-data:
